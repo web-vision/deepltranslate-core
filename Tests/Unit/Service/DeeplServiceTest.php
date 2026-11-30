@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WebVision\Deepltranslate\Core\Tests\Unit\Service;
 
 use Closure;
+use DeepL\Language;
 use DeepL\TextResult;
 use DeepL\Translator;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -15,6 +16,7 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\EventDispatcher\EventDispatcher;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 use WebVision\Deepltranslate\Core\Client;
+use WebVision\Deepltranslate\Core\ClientInterface;
 use WebVision\Deepltranslate\Core\ConfigurationInterface;
 use WebVision\Deepltranslate\Core\Domain\Dto\TranslateContext;
 use WebVision\Deepltranslate\Core\Domain\Enum\ContentFormat;
@@ -244,5 +246,44 @@ final class DeeplServiceTest extends UnitTestCase
     public function translateContextDefaultsToUnknownContentFormat(): void
     {
         static::assertSame(ContentFormat::Unknown, (new TranslateContext('Text'))->getContentFormat());
+    }
+
+    #[Test]
+    public function getSupportLanguageDoesNotCacheAnEmptyAnswer(): void
+    {
+        $client = $this->createMock(ClientInterface::class);
+        $client->method('getSupportedLanguageByType')->willReturn([]);
+        $cache = $this->createMock(FrontendInterface::class);
+        $cache->method('get')->willReturn(false);
+        $cache->expects(static::never())->method('set');
+        $subject = new DeeplService(
+            $cache,
+            $client,
+            new ProcessingInstruction($this->createMock(FrontendInterface::class)),
+            $this->createMock(EventDispatcher::class),
+        );
+        $subject->setLogger(new NullLogger());
+
+        static::assertSame(['source' => [], 'target' => []], $subject->getSupportLanguage());
+    }
+
+    #[Test]
+    public function getSupportLanguageCachesAFilledAnswer(): void
+    {
+        $language = new Language('English (British)', 'EN-GB', true);
+        $client = $this->createMock(ClientInterface::class);
+        $client->method('getSupportedLanguageByType')->willReturn([$language]);
+        $cache = $this->createMock(FrontendInterface::class);
+        $cache->method('get')->willReturn(false);
+        $cache->expects(static::exactly(2))->method('set')->with(static::anything(), [$language], [], 86400);
+        $subject = new DeeplService(
+            $cache,
+            $client,
+            new ProcessingInstruction($this->createMock(FrontendInterface::class)),
+            $this->createMock(EventDispatcher::class),
+        );
+        $subject->setLogger(new NullLogger());
+
+        static::assertSame(['source' => [$language], 'target' => [$language]], $subject->getSupportLanguage());
     }
 }
