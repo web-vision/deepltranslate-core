@@ -42,12 +42,9 @@ defined('TYPO3') or die();
     //------------------------------------------------------------------------------------------------------------------
 
     if (\TYPO3\CMS\Core\Utility\ExtensionManagementUtility::isLoaded('container')) {
-        //xclass CommandMapPostProcessingHook for translating contents within containers
-        if (class_exists(\B13\Container\Hooks\Datahandler\CommandMapPostProcessingHook::class)) {
-            $GLOBALS['TYPO3_CONF_VARS']['SYS']['Objects'][\B13\Container\Hooks\Datahandler\CommandMapPostProcessingHook::class] = [
-                'className' => \WebVision\Deepltranslate\Core\Override\CommandMapPostProcessingHook::class,
-            ];
-        }
+        // Passes `deepltranslate` on to the children of a container, as b13/container does for `localize`
+        $GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processCmdmapClass']['deeplContainerChildren']
+            = \WebVision\Deepltranslate\Core\Hooks\ContainerChildrenTranslateHook::class;
     }
 
     // We need to provide the global backend javascript module instead of calling page-renderer here directly - which

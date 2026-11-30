@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WebVision\Deepltranslate\Core\Tests\Functional\Container;
 
+use B13\Container\Hooks\Datahandler\CommandMapPostProcessingHook;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\Test;
 use SBUERK\TYPO3\Testing\SiteHandling\SiteBasedTestTrait;
@@ -114,5 +115,35 @@ final class ContentElementsInContainerTest extends AbstractDeepLTestCase
 
         $this->assertEmpty($dataHandler->errorLog);
         self::assertCSVDataSet(__DIR__ . '/Fixtures/Result/container_translated.csv');
+    }
+
+    #[Test]
+    public function dataHandlerHookOfContainerIsNotReplaced(): void
+    {
+        $this->assertArrayNotHasKey(
+            CommandMapPostProcessingHook::class,
+            $GLOBALS['TYPO3_CONF_VARS']['SYS']['Objects'] ?? []
+        );
+    }
+
+    #[Test]
+    #[IgnoreDeprecations]
+    public function childrenOfNestedContainersAreTranslated(): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/nested_container.csv');
+        $dataHandler = GeneralUtility::makeInstance(DataHandler::class);
+        $cmdMap = [
+            'tt_content' => [
+                10 => [
+                    'deepltranslate' => 2,
+                ],
+            ],
+        ];
+
+        $dataHandler->start([], $cmdMap);
+        $dataHandler->process_cmdmap();
+
+        $this->assertEmpty($dataHandler->errorLog);
+        self::assertCSVDataSet(__DIR__ . '/Fixtures/Result/nested_container_translated.csv');
     }
 }
