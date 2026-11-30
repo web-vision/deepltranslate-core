@@ -13,30 +13,6 @@ parameters:
 			path: ../../../Classes/Hooks/TranslateHook.php
 
 		-
-			message: '#^Method WebVision\\Deepltranslate\\Core\\Override\\CommandMapPostProcessingHook\:\:processCmdmap_postProcess\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: ../../../Classes/Override/CommandMapPostProcessingHook.php
-
-		-
-			message: '#^Method WebVision\\Deepltranslate\\Core\\Override\\CommandMapPostProcessingHook\:\:processCmdmap_postProcess\(\) has parameter \$pasteDatamap with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: ../../../Classes/Override/CommandMapPostProcessingHook.php
-
-		-
-			message: '#^Method WebVision\\Deepltranslate\\Core\\Override\\CommandMapPostProcessingHook\:\:processCmdmap_postProcess\(\) has parameter \$pasteUpdate with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: ../../../Classes/Override/CommandMapPostProcessingHook.php
-
-		-
-			message: '#^Method WebVision\\Deepltranslate\\Core\\Override\\CommandMapPostProcessingHook\:\:processCmdmap_postProcess\(\) has parameter \$value with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: ../../../Classes/Override/CommandMapPostProcessingHook.php
-
-		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1

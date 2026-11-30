@@ -12,3 +12,9 @@ services:
     class: TYPO3\CMS\Core\Cache\Frontend\FrontendInterface
     factory: ['@TYPO3\CMS\Core\Cache\CacheManager', 'getCache']
     arguments: ['deepltranslate_core']
+
+  WebVision\Deepltranslate\Core\Hooks\ContainerChildrenTranslateHook:
+    public: true
+    arguments:
+      # EXT:container is optional: null without it, the hook is then not registered either.
+      $containerFactory: '@?B13\Container\Domain\Factory\ContainerFactory'
