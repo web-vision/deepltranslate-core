@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WebVision\Deepltranslate\Core\Tests\Unit\Service;
 
+use DeepL\Language;
 use DeepL\TextResult;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -349,6 +350,49 @@ final class DeeplServiceTest extends UnitTestCase
 
         $this->assertSame('<p>The court is closed on Sundays.</p>', $subject->translateContent($translateContext));
         $this->assertSame([['<p>The court is closed on Sundays.</p>', 'EN', 'DE', '', 'default']], $translator->calls);
+    }
+
+    #[Test]
+    public function getSupportLanguageDoesNotCacheAnEmptyAnswer(): void
+    {
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('getSupportedLanguageByType')->willReturn([]);
+        $cache = $this->createMock(FrontendInterface::class);
+        $cache->method('get')->willReturn(false);
+        $cache->expects($this->never())->method('set');
+        $subject = new DeeplService(
+            $cache,
+            $translator,
+            new ProcessingInstruction($this->createMock(FrontendInterface::class)),
+            $this->createEventDispatcher(),
+            new NullLogger(),
+            new DeepLContextResolver($this->createMock(SiteFinder::class)),
+            new PlainTextDetector(),
+        );
+
+        $this->assertSame(['source' => [], 'target' => []], $subject->getSupportLanguage());
+    }
+
+    #[Test]
+    public function getSupportLanguageCachesAFilledAnswer(): void
+    {
+        $language = new Language('English (British)', 'EN-GB', true);
+        $translator = $this->createMock(TranslatorInterface::class);
+        $translator->method('getSupportedLanguageByType')->willReturn([$language]);
+        $cache = $this->createMock(FrontendInterface::class);
+        $cache->method('get')->willReturn(false);
+        $cache->expects($this->exactly(2))->method('set')->with($this->anything(), [$language], [], 86400);
+        $subject = new DeeplService(
+            $cache,
+            $translator,
+            new ProcessingInstruction($this->createMock(FrontendInterface::class)),
+            $this->createEventDispatcher(),
+            new NullLogger(),
+            new DeepLContextResolver($this->createMock(SiteFinder::class)),
+            new PlainTextDetector(),
+        );
+
+        $this->assertSame(['source' => [$language], 'target' => [$language]], $subject->getSupportLanguage());
     }
 
     /**
