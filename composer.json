@@ -67,7 +67,7 @@
             "Package": {
                 "providesPackages": []
             },
-            "version": "6.0.9"
+            "version": "6.0.10-dev"
         },
         "branch-alias": {
             "dev-main": "6.1.x-dev"
