@@ -19,6 +19,7 @@ final class TranslateContext
     private string $formality = 'default';
     private string $glossaryId = '';
     private string $context = '';
+    private string $styleId = '';
     private ContentFormat $contentFormat = ContentFormat::Unknown;
 
     /**
@@ -92,6 +93,20 @@ final class TranslateContext
     public function setContext(string $context): void
     {
         $this->context = $context;
+    }
+
+    /**
+     * The `style_id` of the DeepL request: the ID of a DeepL style rule list. Empty sends no style rule list, the
+     * event {@see \WebVision\Deepltranslate\Core\Event\DeepLStyleIdEvent} can set one.
+     */
+    public function getStyleId(): string
+    {
+        return $this->styleId;
+    }
+
+    public function setStyleId(string $styleId): void
+    {
+        $this->styleId = $styleId;
     }
 
     public function getContentFormat(): ContentFormat

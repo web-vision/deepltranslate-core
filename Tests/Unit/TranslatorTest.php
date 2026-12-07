@@ -175,6 +175,34 @@ final class TranslatorTest extends UnitTestCase
         $this->assertSame(['The website of a tennis club.', 'The website of a tennis club.'], $contexts);
     }
 
+    /**
+     * The style ID goes with every request of the field, the one of further attribute texts included. Without a
+     * style ID the option is not sent, see translateSendsContentAsXmlWithSplittingTagsAndReturnsHtml().
+     */
+    #[Test]
+    public function translateSendsTheStyleIdWithEveryRequest(): void
+    {
+        $links = '';
+        for ($number = 1; $number <= 60; $number++) {
+            $links .= sprintf('<a href="#%1$d" title="Court %1$d">%1$d</a> ', $number);
+        }
+        $styleIds = [];
+        $client = $this->createMock(DeepLClientInterface::class);
+        $client->expects($this->exactly(2))->method('translateText')->willReturnCallback(
+            static function (array $texts, ?string $sourceLang, string $targetLang, array $options) use (&$styleIds): array {
+                $styleIds[] = $options['style_id'] ?? null;
+                return array_map(static fn(string $text): TextResult => new TextResult($text, 'EN', 1), $texts);
+            }
+        );
+        $clientFactory = $this->createMock(DeepLClientFactoryInterface::class);
+        $clientFactory->method('create')->willReturn($client);
+        $subject = new Translator(new NullLogger(), $clientFactory, new HtmlXmlConverter());
+
+        $subject->translate('<p>' . $links . '</p>', 'EN', 'DE', '', '', '', 'dca2e053-8ae5-45e6-a0d2-881156e7f4e4');
+
+        $this->assertSame(['dca2e053-8ae5-45e6-a0d2-881156e7f4e4', 'dca2e053-8ae5-45e6-a0d2-881156e7f4e4'], $styleIds);
+    }
+
     #[Test]
     public function translateReturnsLostLinksAndLogsThem(): void
     {

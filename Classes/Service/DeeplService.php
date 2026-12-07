@@ -16,7 +16,9 @@ use WebVision\Deepltranslate\Core\Domain\Dto\TranslatedTextResult;
 use WebVision\Deepltranslate\Core\Domain\Enum\ContentFormat;
 use WebVision\Deepltranslate\Core\Event\DeepLContextEvent;
 use WebVision\Deepltranslate\Core\Event\DeepLGlossaryIdEvent;
+use WebVision\Deepltranslate\Core\Event\DeepLStyleIdEvent;
 use WebVision\Deepltranslate\Core\Exception\ApiKeyNotSetException;
+use WebVision\Deepltranslate\Core\StyleAwareTranslatorInterface;
 use WebVision\Deepltranslate\Core\TranslatorInterface;
 use WebVision\Deepltranslate\Core\Utility\DeeplBackendUtility;
 
@@ -95,26 +97,47 @@ final class DeeplService
             $currentPage
         ));
         $translateContext->setContext(trim($contextEvent->context));
+        /** @var DeepLStyleIdEvent $styleIdEvent */
+        $styleIdEvent = $this->eventDispatcher->dispatch(new DeepLStyleIdEvent(
+            $translateContext->getStyleId(),
+            $translateContext->getSourceLanguageCode(),
+            $translateContext->getTargetLanguageCode(),
+            $currentPage
+        ));
+        $translateContext->setStyleId(trim($styleIdEvent->styleId));
 
         try {
             $preparedContent = $this->prepareContent($translateContext->getContent(), $contentFormat);
             // A translator implementing only TranslatorInterface, written before the context existed, gets none.
-            $response = $this->client instanceof ContextAwareTranslatorInterface
-                ? $this->client->translate(
+            // The same goes for the style ID and a translator not implementing StyleAwareTranslatorInterface.
+            if ($this->client instanceof StyleAwareTranslatorInterface) {
+                $response = $this->client->translate(
                     $preparedContent,
                     $translateContext->getSourceLanguageCode(),
                     $translateContext->getTargetLanguageCode(),
                     $translateContext->getGlossaryId(),
                     $translateContext->getFormality(),
                     $translateContext->getContext(),
-                )
-                : $this->client->translate(
+                    $translateContext->getStyleId(),
+                );
+            } elseif ($this->client instanceof ContextAwareTranslatorInterface) {
+                $response = $this->client->translate(
+                    $preparedContent,
+                    $translateContext->getSourceLanguageCode(),
+                    $translateContext->getTargetLanguageCode(),
+                    $translateContext->getGlossaryId(),
+                    $translateContext->getFormality(),
+                    $translateContext->getContext(),
+                );
+            } else {
+                $response = $this->client->translate(
                     $preparedContent,
                     $translateContext->getSourceLanguageCode(),
                     $translateContext->getTargetLanguageCode(),
                     $translateContext->getGlossaryId(),
                     $translateContext->getFormality()
                 );
+            }
         } catch (ApiKeyNotSetException $exception) {
             // @todo Add proper error logging here.
             return $translateContext->getContent();
