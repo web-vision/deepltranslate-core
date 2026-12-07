@@ -17,9 +17,11 @@ use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 use WebVision\Deepltranslate\Core\Client\DeepLClientFactoryInterface;
 use WebVision\Deepltranslate\Core\Client\DeepLClientInterface;
+use WebVision\Deepltranslate\Core\ContextAwareTranslatorInterface;
 use WebVision\Deepltranslate\Core\Domain\Dto\TranslateContext;
 use WebVision\Deepltranslate\Core\Domain\Enum\ContentFormat;
 use WebVision\Deepltranslate\Core\Event\DeepLContextEvent;
+use WebVision\Deepltranslate\Core\Event\DeepLStyleIdEvent;
 use WebVision\Deepltranslate\Core\Service\DeepLContextResolver;
 use WebVision\Deepltranslate\Core\Service\DeeplService;
 use WebVision\Deepltranslate\Core\Service\HtmlXmlConverter;
@@ -352,6 +354,118 @@ final class DeeplServiceTest extends UnitTestCase
         $this->assertSame([['<p>The court is closed on Sundays.</p>', 'EN', 'DE', '', 'default']], $translator->calls);
     }
 
+    /**
+     * Without a style ID of the caller and a listener the option is not sent, as before the event existed.
+     */
+    #[Test]
+    public function translateContentSendsNoStyleIdWithoutOne(): void
+    {
+        $sentStyleIds = [];
+        $events = [];
+        $subject = $this->createSubjectSendingStyleIds($sentStyleIds, static function (object $event) use (&$events): object {
+            $events[] = $event;
+            return $event;
+        });
+        $translateContext = new TranslateContext('<p>The court is closed on Sundays.</p>');
+        $translateContext->setSourceLanguageCode('EN');
+        $translateContext->setTargetLanguageCode('DE');
+        $translateContext->setContentFormat(ContentFormat::RichText);
+
+        $subject->translateContent($translateContext);
+
+        $this->assertSame([null], $sentStyleIds);
+        $styleIdEvents = array_values(array_filter($events, static fn(object $event): bool => $event instanceof DeepLStyleIdEvent));
+        $this->assertCount(1, $styleIdEvents);
+        $this->assertSame('', $styleIdEvents[0]->styleId);
+        $this->assertSame('EN', $styleIdEvents[0]->sourceLanguage);
+        $this->assertSame('DE', $styleIdEvents[0]->targetLanguage);
+        $this->assertNull($styleIdEvents[0]->currentPage);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string|null}>
+     */
+    public static function styleIdChangedByEventDataProvider(): iterable
+    {
+        yield 'style ID set' => ['', 'dca2e053-8ae5-45e6-a0d2-881156e7f4e4', 'dca2e053-8ae5-45e6-a0d2-881156e7f4e4'];
+        yield 'style ID of the caller replaced' => ['11111111-1111-1111-1111-111111111111', 'dca2e053-8ae5-45e6-a0d2-881156e7f4e4', 'dca2e053-8ae5-45e6-a0d2-881156e7f4e4'];
+        yield 'style ID of the caller kept' => ['11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111'];
+        yield 'style ID of the caller removed' => ['11111111-1111-1111-1111-111111111111', '', null];
+        yield 'style ID of whitespace only removed' => ['', "  \n ", null];
+    }
+
+    #[Test]
+    #[DataProvider('styleIdChangedByEventDataProvider')]
+    public function translateContentSendsTheStyleIdOfTheEvent(string $styleId, string $changedStyleId, ?string $expectedSent): void
+    {
+        $sentStyleIds = [];
+        $subject = $this->createSubjectSendingStyleIds($sentStyleIds, static function (object $event) use ($changedStyleId): object {
+            if ($event instanceof DeepLStyleIdEvent) {
+                $event->styleId = $changedStyleId;
+            }
+            return $event;
+        });
+        $translateContext = new TranslateContext('<p>The court is closed on Sundays.</p>');
+        $translateContext->setSourceLanguageCode('auto');
+        $translateContext->setTargetLanguageCode('DE');
+        $translateContext->setContentFormat(ContentFormat::RichText);
+        $translateContext->setStyleId($styleId);
+
+        $subject->translateContent($translateContext);
+
+        $this->assertSame([$expectedSent], $sentStyleIds);
+        $this->assertSame(trim($changedStyleId), $translateContext->getStyleId());
+    }
+
+    /**
+     * A translator implementing ContextAwareTranslatorInterface only, written before the style ID existed, is called
+     * with the context and without a style ID.
+     */
+    #[Test]
+    public function translateContentCallsATranslatorWithoutStyleIdSupportWithoutStyleId(): void
+    {
+        $translator = new class (new NullLogger(), $this->createMock(DeepLClientFactoryInterface::class)) implements ContextAwareTranslatorInterface {
+            /**
+             * @var list<list<mixed>>
+             */
+            public array $calls = [];
+
+            public function __construct(LoggerInterface $logger, DeepLClientFactoryInterface $clientFactory) {}
+
+            public function translate(string $content, ?string $sourceLang, string $targetLang, string $glossary = '', string $formality = '', string $context = ''): TextResult
+            {
+                $this->calls[] = func_get_args();
+                return new TextResult($content, 'EN', mb_strlen($content));
+            }
+
+            public function getSupportedLanguageByType(string $type = 'target'): array
+            {
+                return [];
+            }
+        };
+        $runtimeCache = $this->createMock(FrontendInterface::class);
+        $runtimeCache->method('has')->willReturn(true);
+        $runtimeCache->method('get')->willReturn(['tableName' => null, 'id' => null, 'deeplMode' => true]);
+        $subject = new DeeplService(
+            $this->createMock(FrontendInterface::class),
+            $translator,
+            new ProcessingInstruction($runtimeCache),
+            $this->createEventDispatcher(),
+            new NullLogger(),
+            new DeepLContextResolver($this->createMock(SiteFinder::class)),
+            new PlainTextDetector(),
+        );
+        $translateContext = new TranslateContext('<p>The court is closed on Sundays.</p>');
+        $translateContext->setSourceLanguageCode('EN');
+        $translateContext->setTargetLanguageCode('DE');
+        $translateContext->setContentFormat(ContentFormat::RichText);
+        $translateContext->setContext('The website of a tennis club.');
+        $translateContext->setStyleId('dca2e053-8ae5-45e6-a0d2-881156e7f4e4');
+
+        $this->assertSame('<p>The court is closed on Sundays.</p>', $subject->translateContent($translateContext));
+        $this->assertSame([['<p>The court is closed on Sundays.</p>', 'EN', 'DE', '', 'default', 'The website of a tennis club.']], $translator->calls);
+    }
+
     #[Test]
     public function getSupportLanguageDoesNotCacheAnEmptyAnswer(): void
     {
@@ -426,6 +540,38 @@ final class DeeplServiceTest extends UnitTestCase
             $eventDispatcher,
             new NullLogger(),
             new DeepLContextResolver($siteFinder),
+            new PlainTextDetector(),
+        );
+    }
+
+    /**
+     * @param list<string|null> $sentStyleIds the `style_id` option of each request, `null` if it is not sent
+     * @param \Closure(object): object $dispatch
+     */
+    private function createSubjectSendingStyleIds(array &$sentStyleIds, \Closure $dispatch): DeeplService
+    {
+        $client = $this->createMock(DeepLClientInterface::class);
+        $client->method('translateText')->willReturnCallback(
+            static function (string|array $text, ?string $sourceLang, string $targetLang, array $options) use (&$sentStyleIds): TextResult|array {
+                $sentStyleIds[] = $options['style_id'] ?? null;
+                $results = array_map(static fn(string $text): TextResult => new TextResult($text, 'EN', mb_strlen($text)), (array)$text);
+                return is_array($text) ? $results : $results[0];
+            }
+        );
+        $clientFactory = $this->createMock(DeepLClientFactoryInterface::class);
+        $clientFactory->method('create')->willReturn($client);
+        $runtimeCache = $this->createMock(FrontendInterface::class);
+        $runtimeCache->method('has')->willReturn(true);
+        $runtimeCache->method('get')->willReturn(['tableName' => null, 'id' => null, 'deeplMode' => true]);
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->method('dispatch')->willReturnCallback($dispatch);
+        return new DeeplService(
+            $this->createMock(FrontendInterface::class),
+            new Translator(new NullLogger(), $clientFactory, new HtmlXmlConverter()),
+            new ProcessingInstruction($runtimeCache),
+            $eventDispatcher,
+            new NullLogger(),
+            new DeepLContextResolver($this->createMock(SiteFinder::class)),
             new PlainTextDetector(),
         );
     }

@@ -19,7 +19,8 @@ use WebVision\Deepltranslate\Core\Service\HtmlXmlConverterInterface;
  */
 #[AsAlias(id: TranslatorInterface::class, public: true)]
 #[AsAlias(id: ContextAwareTranslatorInterface::class, public: true)]
-final class Translator extends AbstractClient implements ContextAwareTranslatorInterface
+#[AsAlias(id: StyleAwareTranslatorInterface::class, public: true)]
+final class Translator extends AbstractClient implements StyleAwareTranslatorInterface
 {
     /**
      * Elements holding code. DeepL translates strings in them with the XML tag handling, for example
@@ -84,6 +85,7 @@ final class Translator extends AbstractClient implements ContextAwareTranslatorI
      * texts than DeepL takes in one request are sent in further requests.
      *
      * The context describes the content for DeepL, it is sent with each request and its characters are not billed.
+     * The style ID, if given, is sent with each request as well.
      */
     public function translate(
         string $content,
@@ -92,11 +94,12 @@ final class Translator extends AbstractClient implements ContextAwareTranslatorI
         string $glossary = '',
         string $formality = '',
         string $context = '',
+        string $styleId = '',
     ): ?TranslatedTextResult {
         try {
             $xml = $this->htmlXmlConverter->htmlToXml($content);
             $attributeTexts = $this->htmlXmlConverter->getAttributeTexts($content);
-            $options = $this->buildOptions($content, $glossary, $formality, $context);
+            $options = $this->buildOptions($content, $glossary, $formality, $context, $styleId);
             $results = [];
             // A failing request of further attribute texts fails the field, like a failing request of the content.
             foreach (array_chunk([$xml, ...$attributeTexts], self::MAXIMUM_TEXTS_PER_REQUEST) as $texts) {
@@ -136,7 +139,7 @@ final class Translator extends AbstractClient implements ContextAwareTranslatorI
     /**
      * @return array<string, mixed>
      */
-    private function buildOptions(string $content, string $glossary, string $formality, string $context): array
+    private function buildOptions(string $content, string $glossary, string $formality, string $context, string $styleId = ''): array
     {
         // The converter knows the tags its XML needs, for example the inline elements as `non_splitting_tags`,
         // without them DeepL dropped the main clause around a link in issue #489.
@@ -157,6 +160,9 @@ final class Translator extends AbstractClient implements ContextAwareTranslatorI
         }
         if ($context !== '') {
             $options[TranslateTextOptions::CONTEXT] = $context;
+        }
+        if ($styleId !== '') {
+            $options[TranslateTextOptions::STYLE_ID] = $styleId;
         }
         return $options;
     }
