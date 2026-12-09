@@ -14,6 +14,7 @@ use WebVision\Deepltranslate\Core\ContextAwareTranslatorInterface;
 use WebVision\Deepltranslate\Core\Domain\Dto\TranslateContext;
 use WebVision\Deepltranslate\Core\Domain\Dto\TranslatedTextResult;
 use WebVision\Deepltranslate\Core\Domain\Enum\ContentFormat;
+use WebVision\Deepltranslate\Core\Event\AfterTranslateContentEvent;
 use WebVision\Deepltranslate\Core\Event\DeepLContextEvent;
 use WebVision\Deepltranslate\Core\Event\DeepLGlossaryIdEvent;
 use WebVision\Deepltranslate\Core\Exception\ApiKeyNotSetException;
@@ -142,7 +143,12 @@ final class DeeplService
         }
         $translateContext->setLostLinks($lostLinks);
 
-        return $this->restoreContent($content, $contentFormat);
+        $contentEvent = new AfterTranslateContentEvent(
+            $this->restoreContent($content, $contentFormat),
+            $translateContext
+        );
+        $this->eventDispatcher->dispatch($contentEvent);
+        return $contentEvent->content;
     }
 
     /**
